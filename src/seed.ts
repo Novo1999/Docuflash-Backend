@@ -3,7 +3,7 @@ import { UTApi, UTFile } from 'uploadthing/server'
 import { AppDataSource, useTypeORM } from './data-source'
 import { FileEntity } from './entity/file.entity'
 import { FolderEntity } from './entity/folder.entity'
-import { loginUser } from './services/auth.service'
+import { UserEntity } from './entity/user.entity'
 import { uploadFileService } from './services/file.service'
 import { createFolderService } from './services/folder.service'
 import { AccessType } from './types/common'
@@ -233,7 +233,7 @@ const buildSeedFiles = (): SeedFileSpec[] => {
   ]
 }
 
-const cleanupPreviousSeed = async (utapi: UTApi, ownerId: string, seedFileNames: string[]) => {
+const cleanupPreviousSeed = async (utapi: UTApi, ownerId: string) => {
   const fileRepository = useTypeORM(FileEntity)
   const folderRepository = useTypeORM(FolderEntity)
 
@@ -244,15 +244,12 @@ const cleanupPreviousSeed = async (utapi: UTApi, ownerId: string, seedFileNames:
     decryptStorageKey(file.masterEncryptedStorageKey, process.env.MASTER_ENCRYPTION_KEY!, process.env.MASTER_SALT!),
   )
 
-  const seedNames = new Set(seedFileNames)
-  const listed = await utapi.listFiles()
-  const orphanKeys = listed.files.filter((file) => seedNames.has(file.name) && !referencedKeys.includes(file.key)).map((file) => file.key)
-
-  const keysToDelete = [...referencedKeys, ...orphanKeys]
-  if (keysToDelete.length) {
-    console.log(`Cleaning up ${previousFiles.length} previous seed records and ${keysToDelete.length} storage files...`)
+  // Only delete storage keys referenced by this account's prior seed records.
+  // Never infer ownership from a file name: names are not globally unique.
+  if (referencedKeys.length) {
+    console.log(`Cleaning up ${previousFiles.length} previous seed records and ${referencedKeys.length} storage files...`)
     try {
-      await deleteStorageFiles(keysToDelete)
+      await deleteStorageFiles(referencedKeys)
     } catch (error) {
       console.warn('Could not delete some storage files, continuing:', error)
     }
@@ -276,22 +273,22 @@ const uploadWithRetry = async (utapi: UTApi, spec: SeedFileSpec) => {
 
 const seed = async () => {
   try {
-    const email = process.env.SEED_EMAIL
-    const password = process.env.SEED_PASSWORD
-    if (!email || !password) {
-      throw new Error('Set SEED_EMAIL and SEED_PASSWORD environment variables before running the seed script')
+    const email = process.env.SEED_EMAIL?.trim().toLowerCase()
+    if (!email || process.env.SEED_CONFIRM !== 'create-demo-data') {
+      throw new Error('Set SEED_EMAIL and SEED_CONFIRM=create-demo-data before running the seed script')
     }
 
     await AppDataSource.initialize()
     console.log('Seeding database...')
 
-    const { user } = await loginUser({ email, password })
+    const user = await useTypeORM(UserEntity).findOneBy({ email })
+    if (!user) throw new Error(`No application user exists for ${email}. Sign in once before seeding demo data.`)
     console.log(`Seeding as ${user.email} (${user.id})`)
 
     const specs = buildSeedFiles()
     const utapi = new UTApi()
 
-    await cleanupPreviousSeed(utapi, user.id, specs.map((spec) => spec.fileName))
+    await cleanupPreviousSeed(utapi, user.id)
 
     const savedByFolder = new Map<string, string[]>()
 
