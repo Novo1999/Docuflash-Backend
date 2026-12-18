@@ -1,4 +1,5 @@
 import dotenv from 'dotenv'
+import { extname, join } from 'node:path'
 import 'reflect-metadata'
 import { DataSource, EntityTarget, ObjectLiteral, Repository } from 'typeorm'
 import { BlockedSenderEntity } from './entity/blocked-sender.entity'
@@ -20,7 +21,7 @@ export const AppDataSource = new DataSource({
   synchronize: process.env.NODE_ENV === 'development',
   logging: process.env.NODE_ENV === 'development',
   entities: [BlockedSenderEntity, FileEntity, FolderEntity, NoteEntity, ReportEntity, UserEntity],
-  migrations: ['src/migration/*.ts'],
+  migrations: [join(__dirname, 'migration', `*${extname(__filename)}`)],
   subscribers: [],
 })
 
