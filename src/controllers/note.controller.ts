@@ -1,12 +1,18 @@
 import { NextFunction, Request, Response } from 'express'
 import { StatusCodes } from 'http-status-codes'
+import type { NoteEntity } from '../entity/note.entity'
 import { AppError } from '../errors/AppError'
 import { createNoteService, deleteNoteService, getNotesByOwner, updateNoteService } from '../services/note.service'
 import createJsonResponse from '../utils/createJsonResponse'
-import { normalizeRichNoteContent } from '../utils/richNoteContent'
+import { normalizeRichNoteContent, renderRichNoteContent } from '../utils/richNoteContent'
 
 const MAX_TITLE_LENGTH = 200
 const MAX_CONTENT_LENGTH = 20000
+
+const renderNote = (note: NoteEntity) => ({
+  ...note,
+  richContent: note.richContent === null ? null : renderRichNoteContent(note.richContent),
+})
 
 const requireUser = (req: Request) => {
   if (!req.user) throw new AppError('Authentication required', StatusCodes.UNAUTHORIZED)
@@ -32,7 +38,7 @@ const getMyNotes = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const user = requireUser(req)
     const notes = await getNotesByOwner(user.id)
-    return createJsonResponse(res, { msg: 'Notes fetched', data: notes, status: StatusCodes.OK })
+    return createJsonResponse(res, { msg: 'Notes fetched', data: notes.map(renderNote), status: StatusCodes.OK })
   } catch (error) {
     next(error)
   }
@@ -68,7 +74,7 @@ const updateNote = async (req: Request<{ id: string }>, res: Response, next: Nex
     validateNotePayload(title, content)
 
     const note = await updateNoteService(req.params.id, user.id, { title, ...body })
-    return createJsonResponse(res, { msg: 'Note updated', data: note, status: StatusCodes.OK })
+    return createJsonResponse(res, { msg: 'Note updated', data: renderNote(note), status: StatusCodes.OK })
   } catch (error) {
     next(error)
   }
