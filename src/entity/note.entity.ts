@@ -11,6 +11,9 @@ export class NoteEntity {
   @Column({ type: 'text', default: '' })
   content!: string
 
+  @Column({ type: 'text', nullable: true })
+  richContent!: string | null
+
   @Index()
   @Column('uuid')
   ownerId!: string

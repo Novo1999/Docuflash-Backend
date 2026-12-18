@@ -3,6 +3,7 @@ import { StatusCodes } from 'http-status-codes'
 import { AppError } from '../errors/AppError'
 import { createNoteService, deleteNoteService, getNotesByOwner, updateNoteService } from '../services/note.service'
 import createJsonResponse from '../utils/createJsonResponse'
+import { normalizeRichNoteContent } from '../utils/richNoteContent'
 
 const MAX_TITLE_LENGTH = 200
 const MAX_CONTENT_LENGTH = 20000
@@ -40,13 +41,15 @@ const getMyNotes = async (req: Request, res: Response, next: NextFunction) => {
 const createNote = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const user = requireUser(req)
-    const { title, content } = req.body ?? {}
+    const { title, content: plainContent, richContent } = req.body ?? {}
+    const body = richContent === undefined ? { content: plainContent } : normalizeRichNoteContent(richContent)
+    const { content } = body
     if (typeof content !== 'string' || (!content.trim() && !(typeof title === 'string' && title.trim()))) {
       throw new AppError('A note needs a title or some content', StatusCodes.BAD_REQUEST)
     }
     validateNotePayload(title, content)
 
-    const note = await createNoteService(user.id, { title, content })
+    const note = await createNoteService(user.id, { title, ...body })
     return createJsonResponse(res, { msg: 'Note created', data: note, status: StatusCodes.CREATED })
   } catch (error) {
     next(error)
@@ -56,13 +59,15 @@ const createNote = async (req: Request, res: Response, next: NextFunction) => {
 const updateNote = async (req: Request<{ id: string }>, res: Response, next: NextFunction) => {
   try {
     const user = requireUser(req)
-    const { title, content } = req.body ?? {}
+    const { title, content: plainContent, richContent } = req.body ?? {}
+    const body = richContent === undefined ? { content: plainContent } : normalizeRichNoteContent(richContent)
+    const { content } = body
     if (title === undefined && content === undefined) {
       throw new AppError('Nothing to update', StatusCodes.BAD_REQUEST)
     }
     validateNotePayload(title, content)
 
-    const note = await updateNoteService(req.params.id, user.id, { title, content })
+    const note = await updateNoteService(req.params.id, user.id, { title, ...body })
     return createJsonResponse(res, { msg: 'Note updated', data: note, status: StatusCodes.OK })
   } catch (error) {
     next(error)

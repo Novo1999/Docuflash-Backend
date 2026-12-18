@@ -5,13 +5,15 @@ import xss from 'xss'
 
 const SANITIZE_SKIP_KEYS = new Set(['password', 'currentPassword', 'newPassword'])
 
-const sanitizeValue = (value: unknown): unknown => {
+const sanitizeValue = (value: unknown, preserveRichContent = false): unknown => {
   if (typeof value === 'string') return xss(value)
-  if (Array.isArray(value)) return value.map(sanitizeValue)
+  if (Array.isArray(value)) return value.map((entry) => sanitizeValue(entry))
   if (value && typeof value === 'object') {
     const record = value as Record<string, unknown>
     for (const key of Object.keys(record)) {
       if (SANITIZE_SKIP_KEYS.has(key)) continue
+      // Notes validate richContent with their own HTML allowlist in the controller.
+      if (preserveRichContent && key === 'richContent') continue
       record[key] = sanitizeValue(record[key])
     }
     return record
@@ -20,7 +22,7 @@ const sanitizeValue = (value: unknown): unknown => {
 }
 
 export const xssSanitizer = (req: Request, res: Response, next: NextFunction) => {
-  if (req.body) req.body = sanitizeValue(req.body)
+  if (req.body) req.body = sanitizeValue(req.body, /^\/api\/notes(?:\/|$)/i.test(req.path))
   if (req.query) sanitizeValue(req.query)
   if (req.params) sanitizeValue(req.params)
   next()

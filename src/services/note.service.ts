@@ -6,11 +6,14 @@ const getNotesByOwner = async (ownerId: string) => {
   return useTypeORM(NoteEntity).find({ where: { ownerId }, order: { updatedAt: 'DESC' } })
 }
 
-const createNoteService = async (ownerId: string, payload: { title?: string; content: string }) => {
+type NoteUpdate = { title?: string | null; content?: string; richContent?: string | null }
+
+const createNoteService = async (ownerId: string, payload: NoteUpdate & { content: string }) => {
   const noteRepository = useTypeORM(NoteEntity)
   const note = noteRepository.create({
     title: payload.title?.trim() || null,
     content: payload.content,
+    richContent: payload.richContent ?? null,
     ownerId,
   })
   return noteRepository.save(note)
@@ -23,12 +26,16 @@ const getOwnedNote = async (id: string, ownerId: string) => {
   return note
 }
 
-const updateNoteService = async (id: string, ownerId: string, payload: { title?: string | null; content?: string }) => {
+const updateNoteService = async (id: string, ownerId: string, payload: NoteUpdate) => {
   const noteRepository = useTypeORM(NoteEntity)
   const note = await getOwnedNote(id, ownerId)
 
   if (payload.title !== undefined) note.title = payload.title?.trim() || null
-  if (payload.content !== undefined) note.content = payload.content
+  if (payload.content !== undefined) {
+    if (payload.richContent === undefined && payload.content !== note.content) note.richContent = null
+    note.content = payload.content
+  }
+  if (payload.richContent !== undefined) note.richContent = payload.richContent
 
   return noteRepository.save(note)
 }
